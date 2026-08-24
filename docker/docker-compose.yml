@@ -1,0 +1,67 @@
+services:
+
+  # --------------------------------------------------
+  # REDIS
+  # --------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: rate-limiter-redis
+    restart: unless-stopped
+
+    ports:
+      - "6379:6379"
+
+    volumes:
+      - redis_data:/data
+
+    command: redis-server --appendonly yes
+
+
+  # --------------------------------------------------
+  # BACKEND
+  # --------------------------------------------------
+  backend:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.backend
+
+    container_name: rate-limiter-backend
+    restart: unless-stopped
+
+    ports:
+      - "8001:8001"
+
+    environment:
+      - PYTHONUNBUFFERED=1
+
+
+  # --------------------------------------------------
+  # GATEWAY
+  # --------------------------------------------------
+  gateway:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.gateway
+
+    container_name: rate-limiter-gateway
+    restart: unless-stopped
+
+    ports:
+      - "8000:8000"
+
+    environment:
+      - BACKEND_URL=http://backend:8001
+      - REDIS_HOST=redis
+      - REDIS_PORT=6379
+
+    depends_on:
+      - redis
+      - backend
+
+
+# --------------------------------------------------
+# VOLUMES
+# --------------------------------------------------
+
+volumes:
+  redis_data:

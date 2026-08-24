@@ -1,0 +1,3393 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Intelligent Distributed Rate Limiter</title>
+
+    <style>
+
+        /* =====================================================
+           RESET
+        ===================================================== */
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        :root {
+            --bg: #07111f;
+            --panel: #0d1a2b;
+            --panel-2: #111f33;
+            --border: #1d3048;
+
+            --text: #e8eef7;
+            --muted: #8493a8;
+
+            --blue: #3b82f6;
+            --blue-light: #60a5fa;
+
+            --green: #22c55e;
+            --yellow: #f59e0b;
+            --red: #ef4444;
+
+            --shadow:
+                0 18px 45px rgba(0, 0, 0, 0.25);
+
+            --radius: 16px;
+        }
+
+
+        /* =====================================================
+           BODY
+        ===================================================== */
+
+        body {
+            font-family:
+                Inter,
+                -apple-system,
+                BlinkMacSystemFont,
+                "Segoe UI",
+                Arial,
+                sans-serif;
+
+            background:
+                radial-gradient(
+                    circle at top left,
+                    #10294a 0%,
+                    var(--bg) 35%
+                );
+
+            color: var(--text);
+
+            min-height: 100vh;
+
+            line-height: 1.5;
+        }
+
+
+        /* =====================================================
+           HEADER
+        ===================================================== */
+
+        header {
+            border-bottom: 1px solid var(--border);
+
+            background:
+                rgba(7, 17, 31, 0.82);
+
+            backdrop-filter: blur(14px);
+
+            position: sticky;
+            top: 0;
+
+            z-index: 100;
+        }
+
+        .header-inner {
+            max-width: 1400px;
+
+            margin: auto;
+
+            padding:
+                20px 28px;
+
+            display: flex;
+
+            align-items: center;
+
+            justify-content: space-between;
+
+            gap: 20px;
+        }
+
+
+        .brand {
+            display: flex;
+
+            align-items: center;
+
+            gap: 14px;
+        }
+
+
+        .brand-icon {
+            width: 44px;
+            height: 44px;
+
+            border-radius: 12px;
+
+            display: grid;
+            place-items: center;
+
+            background:
+                linear-gradient(
+                    135deg,
+                    #2563eb,
+                    #1d4ed8
+                );
+
+            box-shadow:
+                0 8px 25px rgba(
+                    37,
+                    99,
+                    235,
+                    0.35
+                );
+
+            font-size: 21px;
+        }
+
+
+        .brand h1 {
+            font-size: 19px;
+
+            font-weight: 700;
+
+            letter-spacing: -0.3px;
+        }
+
+
+        .brand p {
+            color: var(--muted);
+
+            font-size: 12px;
+
+            margin-top: 2px;
+        }
+
+
+        .live-indicator {
+            display: flex;
+
+            align-items: center;
+
+            gap: 8px;
+
+            color: #a7f3d0;
+
+            font-size: 13px;
+
+            font-weight: 600;
+
+            padding:
+                8px 12px;
+
+            border:
+                1px solid
+                rgba(34, 197, 94, 0.25);
+
+            background:
+                rgba(34, 197, 94, 0.08);
+
+            border-radius: 999px;
+        }
+
+
+        .live-dot {
+            width: 8px;
+            height: 8px;
+
+            background: var(--green);
+
+            border-radius: 50%;
+
+            box-shadow:
+                0 0 0 4px
+                rgba(34, 197, 94, 0.12);
+
+            animation: pulse 1.8s infinite;
+        }
+
+
+        @keyframes pulse {
+
+            0% {
+                opacity: 1;
+            }
+
+            50% {
+                opacity: 0.45;
+            }
+
+            100% {
+                opacity: 1;
+            }
+
+        }
+
+
+        /* =====================================================
+           MAIN
+        ===================================================== */
+
+        .container {
+            max-width: 1400px;
+
+            margin: auto;
+
+            padding:
+                30px 28px 60px;
+        }
+
+
+        /* =====================================================
+           CONTROLS
+        ===================================================== */
+
+        .control-panel {
+            background:
+                rgba(13, 26, 43, 0.85);
+
+            border:
+                1px solid var(--border);
+
+            border-radius: var(--radius);
+
+            padding: 18px;
+
+            box-shadow: var(--shadow);
+
+            margin-bottom: 24px;
+        }
+
+
+        .controls {
+            display: flex;
+
+            gap: 10px;
+
+            align-items: center;
+        }
+
+
+        .input-wrapper {
+            flex: 1;
+
+            position: relative;
+        }
+
+
+        input {
+            width: 100%;
+
+            background: #091524;
+
+            color: var(--text);
+
+            border:
+                1px solid var(--border);
+
+            border-radius: 10px;
+
+            padding:
+                13px 15px;
+
+            outline: none;
+
+            font-size: 14px;
+
+            transition:
+                border-color 0.2s,
+                box-shadow 0.2s;
+        }
+
+
+        input:focus {
+            border-color: var(--blue);
+
+            box-shadow:
+                0 0 0 3px
+                rgba(59, 130, 246, 0.12);
+        }
+
+
+        input::placeholder {
+            color: #607086;
+        }
+
+
+        button {
+            border: none;
+
+            border-radius: 10px;
+
+            padding:
+                12px 17px;
+
+            font-size: 13px;
+
+            font-weight: 600;
+
+            cursor: pointer;
+
+            color: white;
+
+            background: #17283e;
+
+            border:
+                1px solid var(--border);
+
+            transition:
+                transform 0.15s,
+                background 0.2s,
+                border-color 0.2s;
+        }
+
+
+        button:hover {
+            background: #203650;
+
+            border-color: #315071;
+        }
+
+
+        button:active {
+            transform: scale(0.97);
+        }
+
+
+        .primary-btn {
+            background: var(--blue);
+
+            border-color: var(--blue);
+        }
+
+
+        .primary-btn:hover {
+            background: #2563eb;
+        }
+
+
+        .danger-btn {
+            background:
+                rgba(239, 68, 68, 0.1);
+
+            color: #fca5a5;
+
+            border-color:
+                rgba(239, 68, 68, 0.25);
+        }
+
+
+        .danger-btn:hover {
+            background:
+                rgba(239, 68, 68, 0.18);
+        }
+
+
+        button:disabled {
+            opacity: 0.5;
+
+            cursor: not-allowed;
+        }
+
+
+        /* =====================================================
+           MESSAGE
+        ===================================================== */
+
+        .message {
+            display: none;
+
+            padding:
+                13px 15px;
+
+            border-radius: 10px;
+
+            margin-bottom: 20px;
+
+            font-size: 13px;
+
+            border: 1px solid;
+        }
+
+
+        .message.success {
+            color: #86efac;
+
+            background:
+                rgba(34, 197, 94, 0.08);
+
+            border-color:
+                rgba(34, 197, 94, 0.2);
+        }
+
+
+        .message.error {
+            color: #fca5a5;
+
+            background:
+                rgba(239, 68, 68, 0.08);
+
+            border-color:
+                rgba(239, 68, 68, 0.2);
+        }
+
+
+        /* =====================================================
+           SUMMARY
+        ===================================================== */
+
+        .summary-grid {
+            display: grid;
+
+            grid-template-columns:
+                repeat(4, 1fr);
+
+            gap: 16px;
+
+            margin-bottom: 24px;
+        }
+
+
+        .summary-card {
+            position: relative;
+
+            overflow: hidden;
+
+            background:
+                linear-gradient(
+                    145deg,
+                    var(--panel),
+                    #0a1626
+                );
+
+            border:
+                1px solid var(--border);
+
+            border-radius: var(--radius);
+
+            padding: 21px;
+
+            box-shadow: var(--shadow);
+        }
+
+
+        .summary-card::after {
+            content: "";
+
+            position: absolute;
+
+            width: 100px;
+            height: 100px;
+
+            right: -45px;
+            top: -45px;
+
+            border-radius: 50%;
+
+            background:
+                rgba(59, 130, 246, 0.06);
+        }
+
+
+        .card-label {
+            color: var(--muted);
+
+            font-size: 12px;
+
+            font-weight: 600;
+
+            text-transform: uppercase;
+
+            letter-spacing: 0.7px;
+
+            margin-bottom: 12px;
+        }
+
+
+        .card-value {
+            font-size: 27px;
+
+            font-weight: 700;
+
+            letter-spacing: -0.8px;
+        }
+
+
+        .card-subtitle {
+            color: var(--muted);
+
+            font-size: 11px;
+
+            margin-top: 7px;
+        }
+
+
+        .status-value {
+            display: flex;
+
+            align-items: center;
+
+            gap: 9px;
+
+            font-size: 19px;
+        }
+
+
+        .status-dot {
+            width: 9px;
+            height: 9px;
+
+            border-radius: 50%;
+
+            background: var(--green);
+        }
+
+
+        /* =====================================================
+           GRID
+        ===================================================== */
+
+        .dashboard-grid {
+            display: grid;
+
+            grid-template-columns:
+                minmax(0, 1.4fr)
+                minmax(320px, 0.6fr);
+
+            gap: 20px;
+
+            margin-bottom: 20px;
+        }
+
+
+        .panel {
+            background:
+                rgba(13, 26, 43, 0.9);
+
+            border:
+                1px solid var(--border);
+
+            border-radius: var(--radius);
+
+            box-shadow: var(--shadow);
+
+            overflow: hidden;
+        }
+
+
+        .panel-header {
+            display: flex;
+
+            align-items: center;
+
+            justify-content: space-between;
+
+            padding:
+                20px 22px;
+
+            border-bottom:
+                1px solid var(--border);
+        }
+
+
+        .panel-title {
+            font-size: 15px;
+
+            font-weight: 700;
+        }
+
+
+        .panel-description {
+            color: var(--muted);
+
+            font-size: 11px;
+
+            margin-top: 3px;
+        }
+
+
+        .panel-body {
+            padding: 20px 22px;
+        }
+
+
+        /* =====================================================
+           ACTIVITY CHART
+        ===================================================== */
+
+        .chart-wrapper {
+            height: 260px;
+
+            position: relative;
+        }
+
+
+        canvas {
+            width: 100% !important;
+            height: 100% !important;
+        }
+
+
+        /* =====================================================
+           METRICS
+        ===================================================== */
+
+        .metric-list {
+            display: flex;
+
+            flex-direction: column;
+
+            gap: 0;
+        }
+
+
+        .metric-row {
+            display: flex;
+
+            align-items: center;
+
+            justify-content: space-between;
+
+            gap: 20px;
+
+            padding:
+                14px 0;
+
+            border-bottom:
+                1px solid
+                rgba(29, 48, 72, 0.75);
+        }
+
+
+        .metric-row:last-child {
+            border-bottom: none;
+        }
+
+
+        .metric-name {
+            color: var(--muted);
+
+            font-size: 13px;
+        }
+
+
+        .metric-value {
+            color: var(--text);
+
+            font-size: 13px;
+
+            font-weight: 600;
+
+            text-align: right;
+        }
+
+
+        /* =====================================================
+           STATUS BADGES
+        ===================================================== */
+
+        .badge {
+            display: inline-flex;
+
+            align-items: center;
+
+            gap: 6px;
+
+            border-radius: 999px;
+
+            padding:
+                5px 9px;
+
+            font-size: 11px;
+
+            font-weight: 700;
+        }
+
+
+        .badge.normal {
+            color: #86efac;
+
+            background:
+                rgba(34, 197, 94, 0.1);
+
+            border:
+                1px solid
+                rgba(34, 197, 94, 0.2);
+        }
+
+
+        .badge.warning {
+            color: #fcd34d;
+
+            background:
+                rgba(245, 158, 11, 0.1);
+
+            border:
+                1px solid
+                rgba(245, 158, 11, 0.2);
+        }
+
+
+        .badge.danger {
+            color: #fca5a5;
+
+            background:
+                rgba(239, 68, 68, 0.1);
+
+            border:
+                1px solid
+                rgba(239, 68, 68, 0.2);
+        }
+
+
+        /* =====================================================
+           RISK
+        ===================================================== */
+
+        .risk-container {
+            margin-top: 20px;
+        }
+
+
+        .risk-header {
+            display: flex;
+
+            justify-content: space-between;
+
+            margin-bottom: 9px;
+        }
+
+
+        .risk-label {
+            color: var(--muted);
+
+            font-size: 12px;
+        }
+
+
+        .risk-percent {
+            font-size: 12px;
+
+            font-weight: 700;
+        }
+
+
+        .risk-track {
+            height: 9px;
+
+            background: #17283e;
+
+            border-radius: 999px;
+
+            overflow: hidden;
+        }
+
+
+        .risk-fill {
+            height: 100%;
+
+            width: 0%;
+
+            border-radius: inherit;
+
+            transition:
+                width 0.5s ease,
+                background 0.3s ease;
+        }
+
+
+        /* =====================================================
+           MINI CARDS
+        ===================================================== */
+
+        .mini-grid {
+            display: grid;
+
+            grid-template-columns:
+                repeat(3, 1fr);
+
+            gap: 12px;
+
+            margin-bottom: 20px;
+        }
+
+
+        .mini-card {
+            background: #0a1728;
+
+            border:
+                1px solid var(--border);
+
+            border-radius: 12px;
+
+            padding: 16px;
+        }
+
+
+        .mini-label {
+            color: var(--muted);
+
+            font-size: 11px;
+
+            margin-bottom: 8px;
+        }
+
+
+        .mini-value {
+            font-size: 16px;
+
+            font-weight: 700;
+        }
+
+
+        /* =====================================================
+           RATE LIMIT
+        ===================================================== */
+
+        .limit-bar {
+            margin-top: 17px;
+        }
+
+
+        .limit-header {
+            display: flex;
+
+            justify-content: space-between;
+
+            font-size: 11px;
+
+            color: var(--muted);
+
+            margin-bottom: 7px;
+        }
+
+
+        .limit-track {
+            height: 7px;
+
+            border-radius: 999px;
+
+            overflow: hidden;
+
+            background: #17283e;
+        }
+
+
+        .limit-fill {
+            height: 100%;
+
+            width: 0%;
+
+            border-radius: inherit;
+
+            background: var(--blue);
+
+            transition: width 0.4s ease;
+        }
+
+
+        /* =====================================================
+           EVENTS
+        ===================================================== */
+
+        .events {
+            display: flex;
+
+            flex-direction: column;
+
+            gap: 10px;
+        }
+
+
+        .event {
+            display: flex;
+
+            align-items: flex-start;
+
+            gap: 11px;
+
+            padding: 11px;
+
+            border-radius: 10px;
+
+            background: #0a1728;
+
+            border:
+                1px solid var(--border);
+        }
+
+
+        .event-icon {
+            width: 27px;
+            height: 27px;
+
+            border-radius: 8px;
+
+            display: grid;
+
+            place-items: center;
+
+            font-size: 12px;
+
+            flex-shrink: 0;
+        }
+
+
+        .event-icon.normal {
+            background:
+                rgba(34, 197, 94, 0.1);
+
+            color: #86efac;
+        }
+
+
+        .event-icon.warning {
+            background:
+                rgba(245, 158, 11, 0.1);
+
+            color: #fcd34d;
+        }
+
+
+        .event-icon.danger {
+            background:
+                rgba(239, 68, 68, 0.1);
+
+            color: #fca5a5;
+        }
+
+
+        .event-text {
+            flex: 1;
+        }
+
+
+        .event-title {
+            font-size: 12px;
+
+            font-weight: 600;
+        }
+
+
+        .event-time {
+            color: var(--muted);
+
+            font-size: 10px;
+
+            margin-top: 2px;
+        }
+
+
+        /* =====================================================
+           SYSTEM
+        ===================================================== */
+
+        .system-grid {
+            display: grid;
+
+            grid-template-columns:
+                repeat(3, 1fr);
+
+            gap: 12px;
+        }
+
+
+        .system-item {
+            padding: 16px;
+
+            background: #0a1728;
+
+            border:
+                1px solid var(--border);
+
+            border-radius: 12px;
+        }
+
+
+        .system-label {
+            color: var(--muted);
+
+            font-size: 11px;
+
+            margin-bottom: 8px;
+        }
+
+
+        .system-value {
+            font-size: 13px;
+
+            font-weight: 700;
+
+            word-break: break-word;
+        }
+
+
+        /* =====================================================
+           FOOTER
+        ===================================================== */
+
+        footer {
+            max-width: 1400px;
+
+            margin: auto;
+
+            padding:
+                0 28px 30px;
+
+            color: #52647a;
+
+            font-size: 11px;
+
+            display: flex;
+
+            justify-content: space-between;
+        }
+
+
+        /* =====================================================
+           RESPONSIVE
+        ===================================================== */
+
+        @media (max-width: 1000px) {
+
+            .summary-grid {
+                grid-template-columns:
+                    repeat(2, 1fr);
+            }
+
+            .dashboard-grid {
+                grid-template-columns: 1fr;
+            }
+
+        }
+
+
+        @media (max-width: 650px) {
+
+            .header-inner {
+                padding: 16px;
+            }
+
+            .container {
+                padding:
+                    20px 14px 40px;
+            }
+
+            .controls {
+                flex-direction: column;
+            }
+
+            .controls button {
+                width: 100%;
+            }
+
+            .summary-grid {
+                grid-template-columns: 1fr;
+            }
+
+            .mini-grid,
+            .system-grid {
+                grid-template-columns: 1fr;
+            }
+
+            footer {
+                padding:
+                    0 14px 25px;
+
+                flex-direction: column;
+
+                gap: 5px;
+            }
+
+            .brand h1 {
+                font-size: 16px;
+            }
+
+            .live-indicator {
+                display: none;
+            }
+
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+<!-- =========================================================
+     HEADER
+========================================================= -->
+
+<header>
+
+    <div class="header-inner">
+
+        <div class="brand">
+
+            <div class="brand-icon">
+                🛡
+            </div>
+
+            <div>
+
+                <h1>
+                    Intelligent Distributed Rate Limiter
+                </h1>
+
+                <p>
+                    AI-powered API gateway security & traffic monitoring
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <div class="live-indicator">
+
+            <span class="live-dot"></span>
+
+            SYSTEM LIVE
+
+        </div>
+
+    </div>
+
+</header>
+
+
+<!-- =========================================================
+     MAIN
+========================================================= -->
+
+<main class="container">
+
+
+    <!-- =====================================================
+         CONTROLS
+    ====================================================== -->
+
+    <section class="control-panel">
+
+        <div class="controls">
+
+            <div class="input-wrapper">
+
+                <input
+                    id="clientId"
+                    type="text"
+                    value="dashboard-client"
+                    placeholder="Enter client ID"
+                    autocomplete="off"
+                >
+
+            </div>
+
+
+            <button
+                id="refreshButton"
+                onclick="loadDashboard()"
+            >
+                ↻ Refresh
+            </button>
+
+
+            <button
+                id="sendButton"
+                class="primary-btn"
+                onclick="sendRequest()"
+            >
+                ➜ Send Request
+            </button>
+
+
+            <button
+                id="resetButton"
+                class="danger-btn"
+                onclick="resetLimit()"
+            >
+                Reset
+            </button>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================================
+         MESSAGES
+    ====================================================== -->
+
+    <div
+        id="error"
+        class="message error"
+    ></div>
+
+
+    <div
+        id="success"
+        class="message success"
+    ></div>
+
+
+    <!-- =====================================================
+         SUMMARY
+    ====================================================== -->
+
+    <section class="summary-grid">
+
+
+        <div class="summary-card">
+
+            <div class="card-label">
+                Gateway
+            </div>
+
+            <div
+                id="gatewayStatus"
+                class="card-value status-value"
+            >
+
+                <span class="status-dot"></span>
+
+                --
+
+            </div>
+
+            <div class="card-subtitle">
+                API gateway health
+            </div>
+
+        </div>
+
+
+        <div class="summary-card">
+
+            <div class="card-label">
+                Redis
+            </div>
+
+            <div
+                id="redisStatus"
+                class="card-value status-value"
+            >
+
+                <span class="status-dot"></span>
+
+                --
+
+            </div>
+
+            <div class="card-subtitle">
+                Distributed state store
+            </div>
+
+        </div>
+
+
+        <div class="summary-card">
+
+            <div class="card-label">
+                Requests
+            </div>
+
+            <div
+                id="requestCount"
+                class="card-value"
+            >
+                --
+            </div>
+
+            <div class="card-subtitle">
+                Requests in current window
+            </div>
+
+        </div>
+
+
+        <div class="summary-card">
+
+            <div class="card-label">
+                Remaining
+            </div>
+
+            <div
+                id="remaining"
+                class="card-value"
+            >
+                --
+            </div>
+
+            <div class="card-subtitle">
+                Requests available
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================================
+         MAIN DASHBOARD GRID
+    ====================================================== -->
+
+    <section class="dashboard-grid">
+
+
+        <!-- =================================================
+             TRAFFIC ACTIVITY
+        ================================================== -->
+
+        <div class="panel">
+
+            <div class="panel-header">
+
+                <div>
+
+                    <div class="panel-title">
+                        Request Activity
+                    </div>
+
+                    <div class="panel-description">
+                        Recent traffic observed by the ML detector
+                    </div>
+
+                </div>
+
+                <span
+                    id="activityBadge"
+                    class="badge normal"
+                >
+                    LIVE
+                </span>
+
+            </div>
+
+
+            <div class="panel-body">
+
+                <div class="chart-wrapper">
+
+                    <canvas id="trafficChart"></canvas>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- =================================================
+             TRAFFIC ANALYSIS
+        ================================================== -->
+
+        <div class="panel">
+
+            <div class="panel-header">
+
+                <div>
+
+                    <div class="panel-title">
+                        Intelligent Analysis
+                    </div>
+
+                    <div class="panel-description">
+                        AI traffic assessment
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="panel-body">
+
+
+                <div class="mini-grid">
+
+                    <div class="mini-card">
+
+                        <div class="mini-label">
+                            Traffic Status
+                        </div>
+
+                        <div
+                            id="trafficStatus"
+                            class="mini-value"
+                        >
+                            --
+                        </div>
+
+                    </div>
+
+
+                    <div class="mini-card">
+
+                        <div class="mini-label">
+                            Risk Level
+                        </div>
+
+                        <div
+                            id="riskLevel"
+                            class="mini-value"
+                        >
+                            --
+                        </div>
+
+                    </div>
+
+
+                    <div class="mini-card">
+
+                        <div class="mini-label">
+                            Burst Status
+                        </div>
+
+                        <div
+                            id="burstStatus"
+                            class="mini-value"
+                        >
+                            --
+                        </div>
+
+                    </div>
+
+                </div>
+
+
+                <div class="metric-list">
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Client ID
+                        </span>
+
+                        <strong
+                            id="clientDisplay"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Recent Requests
+                        </span>
+
+                        <strong
+                            id="recentRequests"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Suspicious
+                        </span>
+
+                        <strong
+                            id="suspicious"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Traffic Reason
+                        </span>
+
+                        <strong
+                            id="trafficReason"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+                </div>
+
+
+                <div class="risk-container">
+
+                    <div class="risk-header">
+
+                        <span class="risk-label">
+                            Risk Score
+                        </span>
+
+                        <span
+                            id="riskPercent"
+                            class="risk-percent"
+                        >
+                            0%
+                        </span>
+
+                    </div>
+
+
+                    <div class="risk-track">
+
+                        <div
+                            id="riskFill"
+                            class="risk-fill"
+                        ></div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================================
+         RATE LIMIT + EVENTS
+    ====================================================== -->
+
+    <section class="dashboard-grid">
+
+
+        <!-- =================================================
+             RATE LIMIT
+        ================================================== -->
+
+        <div class="panel">
+
+            <div class="panel-header">
+
+                <div>
+
+                    <div class="panel-title">
+                        Rate Limit Information
+                    </div>
+
+                    <div class="panel-description">
+                        Distributed request control
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="panel-body">
+
+                <div class="metric-list">
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Limit
+                        </span>
+
+                        <strong
+                            id="limit"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Window
+                        </span>
+
+                        <strong
+                            id="window"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Current Requests
+                        </span>
+
+                        <strong
+                            id="currentRequests"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+
+                    <div class="metric-row">
+
+                        <span class="metric-name">
+                            Remaining Requests
+                        </span>
+
+                        <strong
+                            id="remainingRequests"
+                            class="metric-value"
+                        >
+                            --
+                        </strong>
+
+                    </div>
+
+                </div>
+
+
+                <div class="limit-bar">
+
+                    <div class="limit-header">
+
+                        <span>
+                            Window usage
+                        </span>
+
+                        <span id="limitPercent">
+                            0%
+                        </span>
+
+                    </div>
+
+
+                    <div class="limit-track">
+
+                        <div
+                            id="limitFill"
+                            class="limit-fill"
+                        ></div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <!-- =================================================
+             EVENT LOG
+        ================================================== -->
+
+        <div class="panel">
+
+            <div class="panel-header">
+
+                <div>
+
+                    <div class="panel-title">
+                        Security Events
+                    </div>
+
+                    <div class="panel-description">
+                        Latest traffic activity
+                    </div>
+
+                </div>
+
+            </div>
+
+
+            <div class="panel-body">
+
+                <div
+                    id="events"
+                    class="events"
+                >
+
+                    <div class="event">
+
+                        <div class="event-icon normal">
+                            ✓
+                        </div>
+
+                        <div class="event-text">
+
+                            <div class="event-title">
+                                Dashboard initialized
+                            </div>
+
+                            <div class="event-time">
+                                Waiting for traffic data
+                            </div>
+
+                        </div>
+
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+
+    <!-- =====================================================
+         SYSTEM INFORMATION
+    ====================================================== -->
+
+    <section class="panel">
+
+        <div class="panel-header">
+
+            <div>
+
+                <div class="panel-title">
+                    System Information
+                </div>
+
+                <div class="panel-description">
+                    Infrastructure and service health
+                </div>
+
+            </div>
+
+        </div>
+
+
+        <div class="panel-body">
+
+            <div class="system-grid">
+
+
+                <div class="system-item">
+
+                    <div class="system-label">
+                        Gateway Status
+                    </div>
+
+                    <div
+                        id="systemGateway"
+                        class="system-value"
+                    >
+                        --
+                    </div>
+
+                </div>
+
+
+                <div class="system-item">
+
+                    <div class="system-label">
+                        Redis Status
+                    </div>
+
+                    <div
+                        id="systemRedis"
+                        class="system-value"
+                    >
+                        --
+                    </div>
+
+                </div>
+
+
+                <div class="system-item">
+
+                    <div class="system-label">
+                        Backend
+                    </div>
+
+                    <div
+                        id="systemBackend"
+                        class="system-value"
+                    >
+                        --
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+
+    </section>
+
+</main>
+
+
+<!-- =========================================================
+     FOOTER
+========================================================= -->
+
+<footer>
+
+    <span>
+        Intelligent Distributed Rate Limiter
+    </span>
+
+    <span>
+        AI Traffic Detection • Redis • FastAPI
+    </span>
+
+</footer>
+
+
+<script>
+
+/* ============================================================
+   CONFIGURATION
+============================================================ */
+
+const GATEWAY_URL = "http://127.0.0.1:8000";
+
+const AUTO_REFRESH_INTERVAL = 5000;
+
+let trafficHistory = [];
+
+let eventHistory = [];
+
+let refreshTimer = null;
+
+
+/* ============================================================
+   ELEMENT HELPER
+============================================================ */
+
+function $(id) {
+
+    return document.getElementById(id);
+
+}
+
+
+/* ============================================================
+   CLIENT ID
+============================================================ */
+
+function getClientId() {
+
+    const input = $("clientId");
+
+    const value =
+        input.value.trim();
+
+    return value || "dashboard-client";
+
+}
+
+
+/* ============================================================
+   MESSAGES
+============================================================ */
+
+function showError(message) {
+
+    const error = $("error");
+
+    const success = $("success");
+
+    error.innerText = message;
+
+    error.style.display = "block";
+
+    success.style.display = "none";
+
+}
+
+
+function showSuccess(message) {
+
+    const error = $("error");
+
+    const success = $("success");
+
+    success.innerText = message;
+
+    success.style.display = "block";
+
+    error.style.display = "none";
+
+}
+
+
+function clearMessages() {
+
+    $("error").style.display = "none";
+
+    $("success").style.display = "none";
+
+}
+
+
+/* ============================================================
+   STATUS COLORS
+============================================================ */
+
+function statusColor(value) {
+
+    const text =
+        String(value ?? "")
+            .toLowerCase();
+
+    if (
+        text === "healthy" ||
+        text === "connected" ||
+        text === "normal" ||
+        text === "false" ||
+        text === "no"
+    ) {
+        return "normal";
+    }
+
+    if (
+        text === "elevated" ||
+        text === "medium"
+    ) {
+        return "warning";
+    }
+
+    if (
+        text === "true" ||
+        text === "yes" ||
+        text === "suspicious" ||
+        text === "high" ||
+        text === "detected" ||
+        text === "abnormal"
+    ) {
+        return "danger";
+    }
+
+    return "normal";
+
+}
+
+
+/* ============================================================
+   UPDATE SUMMARY STATUS
+============================================================ */
+
+function updateSummaryStatus(
+    elementId,
+    value
+) {
+
+    const element = $(elementId);
+
+    if (!element) {
+        return;
+    }
+
+    const dot =
+        element.querySelector(
+            ".status-dot"
+        );
+
+    if (!dot) {
+        return;
+    }
+
+    const type =
+        statusColor(value);
+
+    if (type === "normal") {
+
+        dot.style.background =
+            "var(--green)";
+
+    }
+
+    else if (type === "warning") {
+
+        dot.style.background =
+            "var(--yellow)";
+
+    }
+
+    else {
+
+        dot.style.background =
+            "var(--red)";
+
+    }
+
+}
+
+
+/* ============================================================
+   BADGE
+============================================================ */
+
+function setBadge(
+    elementId,
+    text,
+    type
+) {
+
+    const element = $(elementId);
+
+    if (!element) {
+        return;
+    }
+
+    element.innerText = text;
+
+    element.className =
+        "badge " + type;
+
+}
+
+
+/* ============================================================
+   TRAFFIC STATUS
+============================================================ */
+
+function updateTrafficData(
+    traffic
+) {
+
+    if (!traffic) {
+
+        traffic = {
+            recent_requests: 0,
+            suspicious: false,
+            score: 0,
+            reason: "Normal traffic",
+            burst_detected: false,
+            traffic_status: "Normal",
+            risk_level: "Low"
+        };
+
+    }
+
+
+    const recent =
+        Number(
+            traffic.recent_requests ?? 0
+        );
+
+
+    const suspicious =
+        Boolean(
+            traffic.suspicious ?? false
+        );
+
+
+    const score =
+        Math.max(
+            0,
+            Math.min(
+                Number(
+                    traffic.score ?? 0
+                ),
+                1
+            )
+        );
+
+
+    const burst =
+        Boolean(
+            traffic.burst_detected ?? false
+        );
+
+
+    const trafficStatus =
+        traffic.traffic_status ??
+        (
+            suspicious
+                ? "Suspicious"
+                : "Normal"
+        );
+
+
+    const riskLevel =
+        traffic.risk_level ??
+        (
+            score >= 0.70
+                ? "High"
+                : score >= 0.40
+                    ? "Medium"
+                    : "Low"
+        );
+
+
+    $("recentRequests").innerText =
+        recent;
+
+
+    $("suspicious").innerText =
+        suspicious
+            ? "YES"
+            : "NO";
+
+
+    $("trafficReason").innerText =
+        traffic.reason ??
+        "Normal traffic";
+
+
+    $("trafficStatus").innerText =
+        trafficStatus;
+
+
+    $("riskLevel").innerText =
+        riskLevel;
+
+
+    $("burstStatus").innerText =
+        burst
+            ? "Detected"
+            : "Normal";
+
+
+    /* --------------------------------------------------------
+       COLORS
+    -------------------------------------------------------- */
+
+    $("suspicious").style.color =
+        suspicious
+            ? "var(--red)"
+            : "var(--green)";
+
+
+    $("trafficStatus").style.color =
+        suspicious
+            ? "var(--red)"
+            : trafficStatus === "Elevated"
+                ? "var(--yellow)"
+                : "var(--green)";
+
+
+    $("riskLevel").style.color =
+        riskLevel === "High"
+            ? "var(--red)"
+            : riskLevel === "Medium"
+                ? "var(--yellow)"
+                : "var(--green)";
+
+
+    $("burstStatus").style.color =
+        burst
+            ? "var(--red)"
+            : "var(--green)";
+
+
+    /* --------------------------------------------------------
+       RISK BAR
+    -------------------------------------------------------- */
+
+    const percentage =
+        Math.round(
+            score * 100
+        );
+
+
+    $("riskPercent").innerText =
+        percentage + "%";
+
+
+    $("riskFill").style.width =
+        percentage + "%";
+
+
+    if (percentage >= 70) {
+
+        $("riskFill").style.background =
+            "var(--red)";
+
+    }
+
+    else if (percentage >= 40) {
+
+        $("riskFill").style.background =
+            "var(--yellow)";
+
+    }
+
+    else {
+
+        $("riskFill").style.background =
+            "var(--green)";
+
+    }
+
+
+    /* --------------------------------------------------------
+       ACTIVITY
+    -------------------------------------------------------- */
+
+    trafficHistory.push({
+        time: new Date(),
+        value: recent
+    });
+
+
+    if (trafficHistory.length > 30) {
+
+        trafficHistory.shift();
+
+    }
+
+
+    drawChart();
+
+
+    /* --------------------------------------------------------
+       ACTIVITY BADGE
+    -------------------------------------------------------- */
+
+    if (suspicious || burst) {
+
+        setBadge(
+            "activityBadge",
+            "THREAT DETECTED",
+            "danger"
+        );
+
+    }
+
+    else if (
+        trafficStatus === "Elevated"
+    ) {
+
+        setBadge(
+            "activityBadge",
+            "ELEVATED",
+            "warning"
+        );
+
+    }
+
+    else {
+
+        setBadge(
+            "activityBadge",
+            "NORMAL",
+            "normal"
+        );
+
+    }
+
+
+    /* --------------------------------------------------------
+       EVENT
+    -------------------------------------------------------- */
+
+    if (burst) {
+
+        addEvent(
+            "Abnormal request burst detected",
+            "ML detector identified unusually high traffic",
+            "danger"
+        );
+
+    }
+
+    else if (suspicious) {
+
+        addEvent(
+            "Suspicious traffic detected",
+            traffic.reason ??
+                "Traffic pattern requires attention",
+            "danger"
+        );
+
+    }
+
+    else if (
+        trafficStatus === "Elevated"
+    ) {
+
+        addEvent(
+            "Elevated traffic activity",
+            traffic.reason ??
+                "Request activity increased",
+            "warning"
+        );
+
+    }
+
+}
+
+
+/* ============================================================
+   RATE LIMIT
+============================================================ */
+
+function updateRateLimit(
+    rateLimit
+) {
+
+    rateLimit =
+        rateLimit || {};
+
+
+    const limit =
+        Number(
+            rateLimit.limit ?? 0
+        );
+
+
+    const current =
+        Number(
+            rateLimit.current_requests ?? 0
+        );
+
+
+    const remaining =
+        Number(
+            rateLimit.remaining_requests ??
+            rateLimit.remaining ??
+            Math.max(
+                limit - current,
+                0
+            )
+        );
+
+
+    $("limit").innerText =
+        limit || "--";
+
+
+    $("window").innerText =
+        rateLimit.window_seconds !== undefined
+            ? rateLimit.window_seconds + " seconds"
+            : "--";
+
+
+    $("currentRequests").innerText =
+        current;
+
+
+    $("remainingRequests").innerText =
+        remaining;
+
+
+    $("requestCount").innerText =
+        current;
+
+
+    $("remaining").innerText =
+        remaining;
+
+
+    const usage =
+        limit > 0
+            ? Math.min(
+                current / limit * 100,
+                100
+            )
+            : 0;
+
+
+    $("limitPercent").innerText =
+        Math.round(usage) + "%";
+
+
+    $("limitFill").style.width =
+        usage + "%";
+
+
+    if (usage >= 100) {
+
+        $("limitFill").style.background =
+            "var(--red)";
+
+    }
+
+    else if (usage >= 70) {
+
+        $("limitFill").style.background =
+            "var(--yellow)";
+
+    }
+
+    else {
+
+        $("limitFill").style.background =
+            "var(--blue)";
+
+    }
+
+}
+
+
+/* ============================================================
+   HEALTH
+============================================================ */
+
+function updateHealth(
+    health
+) {
+
+    const gateway =
+        health.status ??
+        "unknown";
+
+
+    const redis =
+        health.redis ??
+        "unknown";
+
+
+    $("gatewayStatus").innerHTML = `
+        <span class="status-dot"></span>
+        ${gateway}
+    `;
+
+
+    $("redisStatus").innerHTML = `
+        <span class="status-dot"></span>
+        ${redis}
+    `;
+
+
+    updateSummaryStatus(
+        "gatewayStatus",
+        gateway
+    );
+
+
+    updateSummaryStatus(
+        "redisStatus",
+        redis
+    );
+
+
+    $("systemGateway").innerText =
+        gateway;
+
+
+    $("systemRedis").innerText =
+        redis;
+
+
+    $("systemBackend").innerText =
+        health.backend ??
+        "--";
+
+
+    $("systemGateway").style.color =
+        gateway === "healthy"
+            ? "var(--green)"
+            : "var(--red)";
+
+
+    $("systemRedis").style.color =
+        redis === "connected"
+            ? "var(--green)"
+            : "var(--red)";
+
+}
+
+
+/* ============================================================
+   LOAD DASHBOARD
+============================================================ */
+
+async function loadDashboard() {
+
+    const clientId =
+        getClientId();
+
+
+    try {
+
+        clearMessages();
+
+
+        /* ----------------------------------------------------
+           HEALTH
+        ---------------------------------------------------- */
+
+        const healthResponse =
+            await fetch(
+                `${GATEWAY_URL}/health`
+            );
+
+
+        if (!healthResponse.ok) {
+
+            throw new Error(
+                "Gateway health check failed"
+            );
+
+        }
+
+
+        const health =
+            await healthResponse.json();
+
+
+        updateHealth(
+            health
+        );
+
+
+        /* ----------------------------------------------------
+           RATE LIMIT
+        ---------------------------------------------------- */
+
+        const rateResponse =
+            await fetch(
+                `${GATEWAY_URL}/rate-limit`,
+                {
+                    headers: {
+                        "X-Client-ID":
+                            clientId
+                    }
+                }
+            );
+
+
+        if (!rateResponse.ok) {
+
+            throw new Error(
+                "Unable to retrieve rate-limit information"
+            );
+
+        }
+
+
+        const data =
+            await rateResponse.json();
+
+
+        $("clientDisplay").innerText =
+            data.client_id ??
+            clientId;
+
+
+        updateRateLimit(
+            data.rate_limit
+        );
+
+
+        updateTrafficData(
+            data.traffic_analysis
+        );
+
+
+    }
+
+    catch (error) {
+
+        console.error(
+            error
+        );
+
+
+        showError(
+            error.message ||
+            "Unable to connect to gateway"
+        );
+
+        addEvent(
+            "Gateway connection error",
+            error.message ||
+                "Unable to retrieve dashboard data",
+            "danger"
+        );
+
+    }
+
+}
+
+
+/* ============================================================
+   SEND REQUEST
+============================================================ */
+
+async function sendRequest() {
+
+    const button =
+        $("sendButton");
+
+
+    const clientId =
+        getClientId();
+
+
+    try {
+
+        clearMessages();
+
+        button.disabled = true;
+
+        button.innerText =
+            "Sending...";
+
+
+        const response =
+            await fetch(
+                `${GATEWAY_URL}/hello`,
+                {
+                    method: "GET",
+
+                    headers: {
+                        "X-Client-ID":
+                            clientId
+                    }
+                }
+            );
+
+
+        let data = null;
+
+
+        try {
+
+            data =
+                await response.json();
+
+        }
+
+        catch {
+
+            data = null;
+
+        }
+
+
+        if (response.status === 429) {
+
+            showError(
+                "Rate limit exceeded for " +
+                clientId
+            );
+
+
+            addEvent(
+                "Rate limit exceeded",
+                "Gateway rejected the request",
+                "danger"
+            );
+
+
+        }
+
+        else if (!response.ok) {
+
+            showError(
+                data?.error ??
+                "Request failed"
+            );
+
+
+        }
+
+        else {
+
+            showSuccess(
+                "Request accepted and forwarded to backend"
+            );
+
+
+            addEvent(
+                "Request accepted",
+                "Gateway forwarded request successfully",
+                "normal"
+            );
+
+        }
+
+
+        await loadDashboard();
+
+    }
+
+    catch (error) {
+
+        console.error(
+            error
+        );
+
+
+        showError(
+            "Unable to send request: " +
+            error.message
+        );
+
+    }
+
+    finally {
+
+        button.disabled = false;
+
+        button.innerText =
+            "➜ Send Request";
+
+    }
+
+}
+
+
+/* ============================================================
+   RESET
+============================================================ */
+
+async function resetLimit() {
+
+    const clientId =
+        getClientId();
+
+
+    try {
+
+        clearMessages();
+
+
+        const response =
+            await fetch(
+                `${GATEWAY_URL}/rate-limit`,
+                {
+                    method: "DELETE",
+
+                    headers: {
+                        "X-Client-ID":
+                            clientId
+                    }
+                }
+            );
+
+
+        const data =
+            await response.json();
+
+
+        if (!response.ok) {
+
+            throw new Error(
+                data.error ||
+                "Unable to reset client"
+            );
+
+        }
+
+
+        trafficHistory = [];
+
+        eventHistory = [];
+
+
+        showSuccess(
+            "Rate limit and traffic history reset"
+        );
+
+
+        addEvent(
+            "Client reset",
+            "Rate limit and ML traffic history cleared",
+            "normal"
+        );
+
+
+        await loadDashboard();
+
+    }
+
+    catch (error) {
+
+        showError(
+            error.message ||
+            "Unable to reset client"
+        );
+
+    }
+
+}
+
+
+/* ============================================================
+   EVENTS
+============================================================ */
+
+function addEvent(
+    title,
+    description,
+    type
+) {
+
+    const now =
+        new Date();
+
+
+    const signature =
+        title + "|" +
+        Math.floor(
+            now.getTime() / 3000
+        );
+
+
+    if (
+        eventHistory.includes(
+            signature
+        )
+    ) {
+        return;
+    }
+
+
+    eventHistory.push(
+        signature
+    );
+
+
+    if (eventHistory.length > 20) {
+
+        eventHistory.shift();
+
+    }
+
+
+    const events =
+        $("events");
+
+
+    const event =
+        document.createElement(
+            "div"
+        );
+
+
+    const icon =
+        type === "danger"
+            ? "!"
+            : type === "warning"
+                ? "⚠"
+                : "✓";
+
+
+    event.className =
+        "event";
+
+
+    event.innerHTML = `
+
+        <div class="event-icon ${type}">
+            ${icon}
+        </div>
+
+        <div class="event-text">
+
+            <div class="event-title">
+                ${escapeHtml(title)}
+            </div>
+
+            <div class="event-time">
+                ${escapeHtml(description)}
+                •
+                ${now.toLocaleTimeString()}
+            </div>
+
+        </div>
+    `;
+
+
+    events.prepend(
+        event
+    );
+
+
+    while (
+        events.children.length > 6
+    ) {
+
+        events.removeChild(
+            events.lastChild
+        );
+
+    }
+
+}
+
+
+/* ============================================================
+   HTML ESCAPE
+============================================================ */
+
+function escapeHtml(
+    value
+) {
+
+    return String(value)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+        .replaceAll('"', "&quot;")
+        .replaceAll("'", "&#039;");
+
+}
+
+
+/* ============================================================
+   DRAW CHART
+============================================================ */
+
+function drawChart() {
+
+    const canvas =
+        $("trafficChart");
+
+
+    if (!canvas) {
+        return;
+    }
+
+
+    const wrapper =
+        canvas.parentElement;
+
+
+    const width =
+        wrapper.clientWidth;
+
+
+    const height =
+        wrapper.clientHeight;
+
+
+    const dpr =
+        window.devicePixelRatio || 1;
+
+
+    canvas.width =
+        width * dpr;
+
+
+    canvas.height =
+        height * dpr;
+
+
+    const ctx =
+        canvas.getContext("2d");
+
+
+    ctx.scale(
+        dpr,
+        dpr
+    );
+
+
+    ctx.clearRect(
+        0,
+        0,
+        width,
+        height
+    );
+
+
+    /* --------------------------------------------------------
+       EMPTY STATE
+    -------------------------------------------------------- */
+
+    if (
+        trafficHistory.length === 0
+    ) {
+
+        ctx.fillStyle =
+            "#8493a8";
+
+        ctx.font =
+            "13px Arial";
+
+        ctx.textAlign =
+            "center";
+
+        ctx.fillText(
+            "Waiting for traffic data...",
+            width / 2,
+            height / 2
+        );
+
+        return;
+
+    }
+
+
+    /* --------------------------------------------------------
+       VALUES
+    -------------------------------------------------------- */
+
+    const values =
+        trafficHistory.map(
+            item => item.value
+        );
+
+
+    const maxValue =
+        Math.max(
+            ...values,
+            5
+        );
+
+
+    const padding = 25;
+
+
+    const chartWidth =
+        width - padding * 2;
+
+
+    const chartHeight =
+        height - padding * 2;
+
+
+    /* --------------------------------------------------------
+       GRID
+    -------------------------------------------------------- */
+
+    ctx.strokeStyle =
+        "#1d3048";
+
+    ctx.lineWidth = 1;
+
+
+    for (
+        let i = 0;
+        i <= 4;
+        i++
+    ) {
+
+        const y =
+            padding +
+            (
+                chartHeight *
+                i / 4
+            );
+
+
+        ctx.beginPath();
+
+        ctx.moveTo(
+            padding,
+            y
+        );
+
+        ctx.lineTo(
+            width - padding,
+            y
+        );
+
+        ctx.stroke();
+
+    }
+
+
+    /* --------------------------------------------------------
+       LINE
+    -------------------------------------------------------- */
+
+    const points =
+        values.map(
+            (value, index) => {
+
+                const x =
+                    padding +
+                    (
+                        chartWidth *
+                        index /
+                        Math.max(
+                            values.length - 1,
+                            1
+                        )
+                    );
+
+
+                const y =
+                    height -
+                    padding -
+                    (
+                        value /
+                        maxValue *
+                        chartHeight
+                    );
+
+
+                return {
+                    x,
+                    y
+                };
+
+            }
+        );
+
+
+    if (
+        points.length === 0
+    ) {
+        return;
+    }
+
+
+    /* --------------------------------------------------------
+       AREA
+    -------------------------------------------------------- */
+
+    const gradient =
+        ctx.createLinearGradient(
+            0,
+            0,
+            0,
+            height
+        );
+
+
+    gradient.addColorStop(
+        0,
+        "rgba(59,130,246,0.22)"
+    );
+
+
+    gradient.addColorStop(
+        1,
+        "rgba(59,130,246,0)"
+    );
+
+
+    ctx.beginPath();
+
+
+    ctx.moveTo(
+        points[0].x,
+        height - padding
+    );
+
+
+    points.forEach(
+        point => {
+
+            ctx.lineTo(
+                point.x,
+                point.y
+            );
+
+        }
+    );
+
+
+    ctx.lineTo(
+        points[points.length - 1].x,
+        height - padding
+    );
+
+
+    ctx.closePath();
+
+
+    ctx.fillStyle =
+        gradient;
+
+
+    ctx.fill();
+
+
+    /* --------------------------------------------------------
+       LINE
+    -------------------------------------------------------- */
+
+    ctx.beginPath();
+
+
+    points.forEach(
+        (point, index) => {
+
+            if (index === 0) {
+
+                ctx.moveTo(
+                    point.x,
+                    point.y
+                );
+
+            }
+
+            else {
+
+                ctx.lineTo(
+                    point.x,
+                    point.y
+                );
+
+            }
+
+        }
+    );
+
+
+    ctx.strokeStyle =
+        "#60a5fa";
+
+    ctx.lineWidth = 2.5;
+
+    ctx.lineJoin =
+        "round";
+
+    ctx.lineCap =
+        "round";
+
+    ctx.stroke();
+
+
+    /* --------------------------------------------------------
+       POINTS
+    -------------------------------------------------------- */
+
+    points.forEach(
+        point => {
+
+            ctx.beginPath();
+
+            ctx.arc(
+                point.x,
+                point.y,
+                3.5,
+                0,
+                Math.PI * 2
+            );
+
+            ctx.fillStyle =
+                "#60a5fa";
+
+            ctx.fill();
+
+        }
+    );
+
+
+    /* --------------------------------------------------------
+       MAX LABEL
+    -------------------------------------------------------- */
+
+    ctx.fillStyle =
+        "#8493a8";
+
+    ctx.font =
+        "10px Arial";
+
+    ctx.textAlign =
+        "left";
+
+    ctx.fillText(
+        String(maxValue),
+        3,
+        padding + 3
+    );
+
+
+}
+
+
+/* ============================================================
+   WINDOW RESIZE
+============================================================ */
+
+window.addEventListener(
+    "resize",
+    drawChart
+);
+
+
+/* ============================================================
+   CLIENT ID CHANGE
+============================================================ */
+
+$("clientId").addEventListener(
+    "change",
+    () => {
+
+        trafficHistory = [];
+
+        loadDashboard();
+
+    }
+);
+
+
+/* ============================================================
+   KEYBOARD SHORTCUT
+============================================================ */
+
+$("clientId").addEventListener(
+    "keydown",
+    event => {
+
+        if (
+            event.key === "Enter"
+        ) {
+
+            loadDashboard();
+
+        }
+
+    }
+);
+
+
+/* ============================================================
+   AUTO REFRESH
+============================================================ */
+
+function startAutoRefresh() {
+
+    if (refreshTimer) {
+
+        clearInterval(
+            refreshTimer
+        );
+
+    }
+
+
+    refreshTimer =
+        setInterval(
+            () => {
+
+                loadDashboard();
+
+            },
+            AUTO_REFRESH_INTERVAL
+        );
+
+}
+
+
+/* ============================================================
+   INITIALIZE
+============================================================ */
+
+document.addEventListener(
+    "DOMContentLoaded",
+    () => {
+
+        loadDashboard();
+
+        startAutoRefresh();
+
+    }
+);
+
+</script>
+
+
+</body>
+
+</html>
